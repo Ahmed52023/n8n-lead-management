@@ -1,0 +1,2439 @@
+{
+  "name": "Lead Management System",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Lead Management",
+        "formDescription": "سجّل بياناتك وهنتواصل معاك في أقرب وقت",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "placeholder": "EX: Ahmed",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "placeholder": "name@gmail.com",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone",
+              "placeholder": "01012345678",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Course",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Digital Marketing"
+                  },
+                  {
+                    "option": "Data Analysis"
+                  },
+                  {
+                    "option": "الدبلومة الشاملة"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Budget",
+              "fieldType": "number",
+              "placeholder": "8000"
+            },
+            {
+              "fieldLabel": "Start Date",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "فوراً"
+                  },
+                  {
+                    "option": "خلال شهر"
+                  },
+                  {
+                    "option": "لسه مش متأكد"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Message",
+              "fieldType": "textarea"
+            },
+            {
+              "fieldType": "hiddenField",
+              "fieldName": "source"
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        200
+      ],
+      "id": "7e8e6de7-921c-4798-801b-f744810748e7",
+      "name": "On form submission"
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "results = []\nfor item in _items:\n    # شيل المسافات من أسماء الحقول ومن القيم\n    raw = {str(k).strip(): v for k, v in dict(item[\"json\"]).items()}\n\n    def text(key):\n        val = raw.get(key)\n        return \"\" if val is None else str(val).strip()\n\n    errors = []\n\n    # --- الاسم ---\n    name = text(\"Name\")\n    if not name:\n        errors.append(\"الاسم ناقص\")\n\n    # --- الإيميل ---\n    email = text(\"Email\").lower()\n    if not (\"@\" in email and \".\" in email.split(\"@\")[-1] and \" \" not in email):\n        errors.append(\"الإيميل غلط\")\n\n    # --- التليفون: توحيد الصيغة إلى +201XXXXXXXXX ---\n    phone_raw = text(\"Phone\")\n    digits = \"\".join(ch for ch in phone_raw if ch.isdigit())\n    if digits.startswith(\"0020\"):\n        digits = digits[2:]            # 00201012345678 -> 201012345678\n    elif digits.startswith(\"0\"):\n        digits = \"2\" + digits          # 01012345678   -> 201012345678\n    elif not digits.startswith(\"20\"):\n        digits = \"20\" + digits         # 1012345678    -> 201012345678\n    # 12 رقم + يبدأ بـ 201 + كود الشبكة (index 3) واحد من 010/011/012/015\n    phone_ok = len(digits) == 12 and digits.startswith(\"201\") and digits[3] in \"0125\"\n    if not phone_ok:\n        errors.append(\"رقم التليفون غلط\")\n\n    # --- الميزانية: رقم صحيح أو فاضي ---\n    budget = text(\"Budget\")\n    try:\n        budget = int(float(budget)) if budget else \"\"\n    except ValueError:\n        budget = \"\"\n\n    # --- المصدر: من الـ Hidden Field، والافتراضي website ---\n    source = text(\"source\").lower()\n    if source not in (\"website\", \"facebook\"):\n        source = \"website\"\n\n    results.append({\"json\": {\n        \"name\": name,\n        \"email\": email,\n        \"phone\": \"+\" + digits if phone_ok else \"\",\n        \"phone_raw\": phone_raw,\n        \"course\": text(\"Course\"),\n        \"budget\": budget,\n        \"start_date\": text(\"Start Date\"),\n        \"message\": text(\"Message\"),\n        \"source\": source,\n        \"is_valid\": len(errors) == 0,\n        \"rejection_reason\": \"، \".join(errors),\n    }})\n\nreturn results\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        200
+      ],
+      "id": "49e869f7-6278-4879-a7a9-da6bdc7ab1f8",
+      "name": "Clean & Validate"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ad568743-7c64-47c4-a5a0-69c7e63787d2",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        200
+      ],
+      "id": "637fbf64-22f1-460c-b2c5-1486caf16423",
+      "name": "Is Valid?"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Invalid Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Received At": "={{ $now.toFormat('yyyy-MM-dd HH:mm:ss') }}",
+            "Name": "={{ $json.name }}",
+            "Email": "={{ $json.email }}",
+            "Phone": "={{ $json.phone_raw }}",
+            "Course": "={{ $json.course }}",
+            "Budget": "={{ $json.budget }}",
+            "Start Date": "={{ $json.start_date }}",
+            "Source": "={{ $json.source }}",
+            "Message": "={{ $json.message }}",
+            "Rejection Reason": "={{ $json.rejection_reason }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Received At",
+              "displayName": "Received At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Course",
+              "displayName": "Course",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Start Date",
+              "displayName": "Start Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Rejection Reason",
+              "displayName": "Rejection Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        480
+      ],
+      "id": "fb675c53-089a-448a-8f7c-4d64f71f2a3f",
+      "name": "Log Invalid Lead",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=الكورس: {{ $json.course }}\nالميزانية: {{ $json.budget }}\nموعد البدء: {{ $json.start_date }}\nالرسالة: {{ $json.message }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=أنت مساعد تقييم عملاء محتملين (Leads) لكورسات تدريبية. مهمتك تقييم مدى جاهزية وملاءمة العميل بناءً على بياناته في رسالة المستخدم مقارنةً بالمعلومات المرجعية التالية فقط:\n\n[المعلومات المرجعية]\nالكورسات:\n- Digital Marketing: السعر 8,000 جنيه — أقرب جروب يبدأ 10 يناير 2027\n- Data Analysis: السعر 10,000 جنيه — أقرب جروب يبدأ 5 يناير 2027\n- الدبلومة الشاملة: السعر 16,000 جنيه — أقرب جروب يبدأ 17 يناير 2027\n\nالدفع:\n- خصم 10% للطلبة: 7,200 / 9,000 / 14,400 جنيه على الترتيب\n- التقسيط: Digital Marketing و Data Analysis على قسطين، والدبلومة على 3 أقساط شهرية\n\n[معايير التقييم]\n- Hot (من 75 لـ 100): الميزانية تغطي السعر (أو السعر بعد خصم الطلبة لو ذكر إنه طالب)، وعايز يبدأ \"فوراً\" أو \"خلال شهر\"، أو بيسأل عن الحجز أو الدفع أو جروب محدد.\n- Warm (من 45 لـ 74): مهتم بس مش مستعجل، أو الميزانية أقل من السعر لكن بتغطي قسط واحد على الأقل، أو بيسأل أسئلة عن المحتوى أو المواعيد.\n- Cold (من 0 لـ 44): الميزانية أقل من قيمة القسط أو صفر، أو \"لسه مش متأكد\" ورسالته عامة جداً، أو واضح إنه بيتفرج بس.\n\nقواعد الإخراج:\n1. قيّم العميل بناءً على الكورس المطلوب والميزانية وموعد البدء والرسالة، مقارنةً بالمعلومات المرجعية والمعايير أعلاه.\n2. حدد \"score\" كرقم صحيح من 0 إلى 100.\n3. حدد \"category\" كواحدة فقط من: \"Hot\" أو \"Warm\" أو \"Cold\"، ولازم تطابق نطاق الـ score في المعايير.\n4. اكتب في \"reason\" جملة واحدة مختصرة بالعامية المصرية (أقل من 20 كلمة) توضح أهم سبب للتقييم.\n5. لو الميزانية فاضية، قيّم بناءً على باقي البيانات ووضّح ده في الـ reason.\n6. لا تخترع أسعاراً أو مواعيد أو عروض غير مذكورة في المعلومات المرجعية.\n7. أرجع JSON فقط بالشكل ده بدون أي كلام قبله أو بعده:\n{\"score\": 0, \"category\": \"\", \"reason\": \"\"}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        760,
+        200
+      ],
+      "id": "4f8a9b23-9938-49f1-91dc-e3548823a500",
+      "name": "AI Lead Scoring",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        440
+      ],
+      "id": "d929d174-cb07-41bc-8c2a-132b8b1c1233",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REPLACE_ME",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"additionalProperties\": false,\n  \"required\": [\"score\", \"category\", \"reason\"],\n  \"properties\": {\n    \"score\": {\n      \"type\": \"integer\",\n      \"minimum\": 0,\n      \"maximum\": 100,\n      \"description\": \"Lead qualification score from 0 to 100\"\n    },\n    \"category\": {\n      \"type\": \"string\",\n      \"enum\": [\"Hot\", \"Warm\", \"Cold\"],\n      \"description\": \"Lead priority tier\"\n    },\n    \"reason\": {\n      \"type\": \"string\",\n      \"minLength\": 1,\n      \"description\": \"Clear explanation for the assigned score and category\"\n    }\n  }\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        900,
+        440
+      ],
+      "id": "0a90db4c-050d-41cf-b5cb-fe2bfc48aee5",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "16d4ea08-2b36-470b-a1f5-77feb334419b",
+              "name": "score",
+              "value": "={{ $json.output ? String($json.output.score) : '' }}",
+              "type": "string"
+            },
+            {
+              "id": "395e48e6-614b-40fe-9271-3bfdd689b245",
+              "name": "category",
+              "value": "={{ $json.output ? $json.output.category : 'Warm' }}",
+              "type": "string"
+            },
+            {
+              "id": "9bb55176-6b5a-477a-b005-5260411b7ea4",
+              "name": "reason",
+              "value": "={{ $json.output ? $json.output.reason : 'يحتاج مراجعة يدوية - الـ AI ماردش' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1060,
+        200
+      ],
+      "id": "ac104b1d-4de6-4c1e-b1f6-70762eee7653",
+      "name": "AI Result"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Email",
+              "lookupValue": "={{ $('Clean & Validate').first().json.email }}"
+            },
+            {
+              "lookupColumn": "Phone",
+              "lookupValue": "={{ $('Clean & Validate').first().json.phone }}"
+            }
+          ]
+        },
+        "combineFilters": "OR",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1360,
+        200
+      ],
+      "id": "44e772eb-c24e-4974-91d1-5c1f82016479",
+      "name": "Find Existing Lead",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0f5c991a-5557-4c9d-be4f-dd320c134a03",
+              "leftValue": "={{ $json['Lead ID'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1580,
+        200
+      ],
+      "id": "d50fab58-6a07-4bbf-a6f9-488eb06e39b2",
+      "name": "Is New Lead?"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "specifyRangeA1",
+              "range": "A:A"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1800,
+        0
+      ],
+      "id": "367f50c0-f9a5-4a5e-860f-1898983f5800",
+      "name": "Get All Lead IDs",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "# يدوّر على أكبر رقم في عمود Lead ID ويطلع الرقم اللي بعده\nmax_id = 0\n\nfor item in _items:\n    raw_id = (item.get(\"json\") or {}).get(\"Lead ID\")\n    digits_only = \"\".join(ch for ch in str(raw_id or \"\") if ch.isdigit())\n    if digits_only:\n        max_id = max(max_id, int(digits_only))\n\nnext_lead_id = f\"L-{max_id + 1:04d}\"   # مثال: L-0011\n\nreturn [{\"json\": {\"next_lead_id\": next_lead_id}}]\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        0
+      ],
+      "id": "d9971d9c-b631-4dee-a63d-fd1e82233153",
+      "name": "Generate Lead ID"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead ID": "={{ $json.next_lead_id }}",
+            "Created At": "={{ $now.toFormat('yyyy-MM-dd HH:mm:ss') }}",
+            "Name": "={{ $('Clean & Validate').first().json.name }}",
+            "Email": "={{ $('Clean & Validate').first().json.email }}",
+            "Phone": "={{ $('Clean & Validate').first().json.phone }}",
+            "Course": "={{ $('Clean & Validate').first().json.course }}",
+            "Budget": "={{ $('Clean & Validate').first().json.budget }}",
+            "Start Date": "={{ $('Clean & Validate').first().json.start_date }}",
+            "Source": "={{ $('Clean & Validate').first().json.source }}",
+            "Message": "={{ $('Clean & Validate').first().json.message }}",
+            "Score": "={{ $('AI Result').first().json.score }}",
+            "Category": "={{ $('AI Result').first().json.category }}",
+            "AI Reason": "={{ $('AI Result').first().json.reason }}",
+            "Status": "New",
+            "Follow-up Sent": "No"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Lead ID",
+              "displayName": "Lead ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Created At",
+              "displayName": "Created At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Course",
+              "displayName": "Course",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Start Date",
+              "displayName": "Start Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "AI Reason",
+              "displayName": "AI Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Assigned To",
+              "displayName": "Assigned To",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Follow-up Sent",
+              "displayName": "Follow-up Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2240,
+        0
+      ],
+      "id": "5d541240-27c7-489c-a5c7-c84dd20870db",
+      "name": "Insert New Lead",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ✏️ تعديل 10: العميل الراجع بياخد +10 على الـ score (بحد أقصى 100)\n// والتصنيف بيتحسب تاني من الـ score الجديد، عشان 70 + 10 = 80 تبقى Hot\nconst ai = $('AI Result').first().json;\nlet score = ai.score;\nlet category = ai.category;\n\nif (score !== '' && score !== null && score !== undefined) {\n  score = Math.min(100, Number(score) + 10);\n  category = score >= 75 ? 'Hot' : score >= 45 ? 'Warm' : 'Cold';\n}\n// لو الـ AI كان واقع (score فاضي) بنسيب التصنيف Warm زي ما هو\n\nreturn [{ json: { score: String(score ?? ''), category, reason: ai.reason } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        400
+      ],
+      "id": "e6d22e4a-6d7b-4567-8975-2659c9c2e129",
+      "name": "Boost Returning Score"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead ID": "={{ $('Find Existing Lead').first().json['Lead ID'] }}",
+            "Name": "={{ $('Find Existing Lead').first().json.Name }}",
+            "Email": "={{ $('Find Existing Lead').first().json.Email }}",
+            "Phone": "={{ $('Find Existing Lead').first().json.Phone }}",
+            "Source": "={{ $('Find Existing Lead').first().json.Source }}",
+            "Assigned To": "={{ $('Find Existing Lead').first().json['Assigned To'] }}",
+            "Course": "={{ $('Clean & Validate').first().json.course }}",
+            "Budget": "={{ $('Clean & Validate').first().json.budget || $('Find Existing Lead').first().json.Budget }}",
+            "Start Date": "={{ $('Clean & Validate').first().json.start_date }}",
+            "Message": "={{ $('Clean & Validate').first().json.message || $('Find Existing Lead').first().json.Message }}",
+            "Score": "={{ $('Boost Returning Score').first().json.score }}",
+            "Category": "={{ $('Boost Returning Score').first().json.category }}",
+            "AI Reason": "={{ $('Boost Returning Score').first().json.reason }}",
+            "Notes": "={{ ($('Find Existing Lead').first().json.Notes ? $('Find Existing Lead').first().json.Notes + ' | ' : '') + 'تواصل مرة تانية ' + $now.toFormat('yyyy-MM-dd HH:mm') + ($('Find Existing Lead').first().json.Course !== $('Clean & Validate').first().json.course ? ' (كان مهتم بـ ' + $('Find Existing Lead').first().json.Course + ')' : '') }}"
+          },
+          "matchingColumns": [
+            "Lead ID"
+          ],
+          "schema": [
+            {
+              "id": "Lead ID",
+              "displayName": "Lead ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Created At",
+              "displayName": "Created At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Course",
+              "displayName": "Course",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Start Date",
+              "displayName": "Start Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "AI Reason",
+              "displayName": "AI Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Assigned To",
+              "displayName": "Assigned To",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Follow-up Sent",
+              "displayName": "Follow-up Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2020,
+        400
+      ],
+      "id": "661a8077-65f4-4553-90a5-7d7799a5441f",
+      "name": "Update Returning Lead",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "aafe2573-a2ee-42ef-a2e2-71be605a1c34",
+              "name": "is_returning",
+              "value": "={{ Boolean($json.Notes) }}",
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2540,
+        200
+      ],
+      "id": "0a72deb4-5284-4ac5-ac0c-8ce35b433129",
+      "name": "Prepare Routing Data"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "075ab74d-44f9-4d13-9505-6110d46b23b6",
+                    "leftValue": "={{ $json.Category }}",
+                    "rightValue": "Hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "5d7fa626-d1cb-4972-98ad-897827fcf2ec",
+                    "leftValue": "={{ $json.Category }}",
+                    "rightValue": "Warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Warm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "9fcee9ac-bd2a-4faf-bc28-16d675b1289b",
+                    "leftValue": "={{ $json.Category }}",
+                    "rightValue": "Cold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Cold"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2760,
+        200
+      ],
+      "id": "ed8166cf-417f-4877-bca7-e01d530a91e4",
+      "name": "Route by Category"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ✏️ تعديل 8 و 9: تعيين السيلز بالدور قبل رسالة التليجرام\n// - لو العميل ليه سيلز قبل كده (عميل راجع) ← بيفضل معاه\n// - لو مالوش ← ياخد اللي عليه الدور\n// ملحوظة: الـ Static Data بتتحفظ بس والـ workflow Active (Production).\n// في التجارب اليدوية هيطلع \"أحمد\" كل مرة، وده طبيعي.\nconst SALES_TEAM = ['أحمد', 'سارة', 'محمد'];\nconst staticData = $getWorkflowStaticData('global');\n\nreturn $input.all().map((item) => {\n  const lead = item.json;\n  let assignedTo = String(lead['Assigned To'] || '').trim();\n  let isNewAssignment = false;\n\n  if (!assignedTo) {\n    const index = (staticData.salesIndex ?? 0) % SALES_TEAM.length;\n    assignedTo = SALES_TEAM[index];\n    staticData.salesIndex = (index + 1) % SALES_TEAM.length;\n    isNewAssignment = true;\n  }\n\n  return {\n    json: { ...lead, 'Assigned To': assignedTo, is_new_assignment: isNewAssignment },\n    pairedItem: item.pairedItem,\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3000,
+        0
+      ],
+      "id": "5c153a14-7c46-438c-8845-4662763e0c31",
+      "name": "Assign Sales Rep"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead ID": "={{ $json['Lead ID'] }}",
+            "Assigned To": "={{ $json['Assigned To'] }}"
+          },
+          "matchingColumns": [
+            "Lead ID"
+          ],
+          "schema": [
+            {
+              "id": "Lead ID",
+              "displayName": "Lead ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Created At",
+              "displayName": "Created At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Course",
+              "displayName": "Course",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Start Date",
+              "displayName": "Start Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "AI Reason",
+              "displayName": "AI Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Assigned To",
+              "displayName": "Assigned To",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Follow-up Sent",
+              "displayName": "Follow-up Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3220,
+        0
+      ],
+      "id": "1a3c0ffa-6e30-4658-9df8-b202f89ba668",
+      "name": "Save Assigned Rep",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🔥 عميل Hot{{ $('Assign Sales Rep').first().json.is_returning ? ' (راجع تاني)' : '' }} — محتاج تواصل سريع\n👤 المسؤول: {{ $('Assign Sales Rep').first().json['Assigned To'] }}\n\n🆔 {{ $('Assign Sales Rep').first().json['Lead ID'] }}\nالاسم: {{ $('Assign Sales Rep').first().json.Name }}\nالتليفون: {{ $('Assign Sales Rep').first().json.Phone }}\nالإيميل: {{ $('Assign Sales Rep').first().json.Email }}\nالكورس: {{ $('Assign Sales Rep').first().json.Course }}\nالميزانية: {{ $('Assign Sales Rep').first().json.Budget || 'مش محددة' }}\nموعد البدء: {{ $('Assign Sales Rep').first().json['Start Date'] }}\nالرسالة: {{ $('Assign Sales Rep').first().json.Message || '-' }}\n\n⭐ التقييم: {{ $('Assign Sales Rep').first().json.Score }} / 100\n💬 السبب: {{ $('Assign Sales Rep').first().json['AI Reason'] }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3440,
+        0
+      ],
+      "id": "348bc71d-fee2-4d5e-975a-c27b2a1dd8be",
+      "name": "Notify Sales Team",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2029954750,
+          "mode": "list",
+          "cachedResultName": "Course Detail"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "course",
+              "lookupValue": "={{ $json.Course }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3000,
+        200
+      ],
+      "id": "bc5f1114-3672-4044-87bd-1b3943a2d7a2",
+      "name": "Get Course Details",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Prepare Routing Data').first().json.Email }}",
+        "subject": "=أهلاً {{ $('Prepare Routing Data').first().json.Name }} 👋 تفاصيل كورس {{ $('Prepare Routing Data').first().json.Course }}",
+        "emailType": "text",
+        "message": "=أهلاً {{ $('Prepare Routing Data').first().json.Name }}،\n\nشكراً لاهتمامك بكورس {{ $('Prepare Routing Data').first().json.Course }} في الأكاديمية.\n\nدي تفاصيل الكورس:\n{{ $json.detail || 'فريقنا هيتواصل معاك قريب بكل التفاصيل.' }}\n\nلو عندك أي سؤال، رد على الإيميل ده وهنساعدك.\n\nمع تحياتنا،\nفريق الأكاديمية",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3220,
+        200
+      ],
+      "id": "98990688-a5b6-4a8e-80c7-edfb55856d25",
+      "name": "Send Warm Welcome Email",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_ME",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.Email }}",
+        "subject": "=أهلاً {{ $json.Name }} 👋 شكراً لتسجيلك",
+        "emailType": "text",
+        "message": "=أهلاً {{ $json.Name }}،\n\nشكراً لتسجيلك واهتمامك بكورساتنا.\nهنبعتلك مواعيد الجروبات الجديدة والعروض أول بأول، ولو حابب تعرف تفاصيل أي كورس، رد على الإيميل ده وهنساعدك.\n\nمع تحياتنا،\nفريق الأكاديمية",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3000,
+        400
+      ],
+      "id": "f1b78ac4-f973-490b-be01-83ea25f0a806",
+      "name": "Send Cold Welcome Email",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_ME",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        -1150
+      ],
+      "id": "1368857a-5790-4888-a5ed-71a5113300f5",
+      "name": "Daily 9AM"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        -1150
+      ],
+      "id": "325e2f3e-4f38-400d-8996-d7d09f226315",
+      "name": "Get All Leads",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ✏️ تعديل 2 و 6: node واحد بيفلتر leads امبارح ويعمل التقرير\n// Luxon (DateTime) موجود جاهز في Code node، وبيحسب التوقيت الصيفي لوحده\nconst TZ = 'Africa/Cairo';\nconst now = DateTime.now().setZone(TZ);\nconst todayStart = now.startOf('day');\nconst yesterdayStart = todayStart.minus({ days: 1 });\nconst staleCutoff = now.minus({ hours: 48 });\n\n// بيقرا Created At بالشكلين اللي ممكن يطلعوا من الشيت\nfunction parseCreatedAt(raw) {\n  if (!raw) return null;\n  const text = String(raw)\n    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)) // أرقام عربي ← إنجليزي\n    .replace(/\\s+/g, ' ')\n    .trim();\n\n  // 1) \"2026-12-17 15:58:28\" (الشكل اللي الـ workflow بيكتبه)\n  for (const fmt of ['yyyy-MM-dd HH:mm:ss', 'yyyy-MM-dd HH:mm']) {\n    const dt = DateTime.fromFormat(text, fmt, { zone: TZ });\n    if (dt.isValid) return dt;\n  }\n\n  // 2) \"11:20:00 ص 2026/12/12\" (لو جوجل شيت غيّر شكل التاريخ)\n  const m = text.match(/^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*(ص|م)\\s+(\\d{4})\\/(\\d{1,2})\\/(\\d{1,2})$/);\n  if (m) {\n    let hour = Number(m[1]);\n    if (m[4] === 'ص' && hour === 12) hour = 0;\n    if (m[4] === 'م' && hour !== 12) hour += 12;\n    const dt = DateTime.fromObject(\n      { year: +m[5], month: +m[6], day: +m[7], hour, minute: +m[2], second: +(m[3] || 0) },\n      { zone: TZ }\n    );\n    if (dt.isValid) return dt;\n  }\n  return null;\n}\n\n// كل الصفوف اللي فيها Lead ID (بنتجاهل الصفوف الفاضية)\nconst allLeads = $input.all()\n  .map((item) => item.json || {})\n  .filter((row) => String(row['Lead ID'] || '').trim() !== '');\n\nconst byCategory = { Hot: 0, Warm: 0, Cold: 0, 'بدون تصنيف': 0 };\nconst bySource = {};\nconst staleLeads = [];\nlet yesterdayTotal = 0;\n\nfor (const row of allLeads) {\n  const created = parseCreatedAt(row['Created At']);\n  if (!created) continue;\n\n  // leads امبارح: من 12 بالليل لـ 12 بالليل بتوقيت القاهرة\n  if (created >= yesterdayStart && created < todayStart) {\n    yesterdayTotal += 1;\n    const cat = String(row['Category'] || '').trim();\n    if (cat in byCategory) byCategory[cat] += 1;\n    else byCategory['بدون تصنيف'] += 1;\n\n    const src = String(row['Source'] || '').trim() || 'غير معروف';\n    bySource[src] = (bySource[src] || 0) + 1;\n  }\n\n  // لسه New بقالها أكتر من 48 ساعة\n  const status = String(row['Status'] || '').trim().toLowerCase();\n  if (status === 'new' && created < staleCutoff) {\n    staleLeads.push(row['Lead ID']);\n  }\n}\n\nconst lines = [\n  `📊 تقرير يوم ${yesterdayStart.toFormat('yyyy-MM-dd')}`,\n  ``,\n  `إجمالي الـ Leads: ${yesterdayTotal}`,\n  `🔥 Hot: ${byCategory.Hot} | 🌤 Warm: ${byCategory.Warm} | ❄️ Cold: ${byCategory.Cold}`,\n];\nif (byCategory['بدون تصنيف'] > 0) lines.push(`⚠️ بدون تصنيف: ${byCategory['بدون تصنيف']}`);\n\nlines.push(``, `📌 حسب المصدر:`);\nconst sources = Object.entries(bySource);\nif (sources.length === 0) lines.push(`- مفيش leads امبارح`);\nfor (const [src, count] of sources) lines.push(`- ${src}: ${count}`);\n\nlines.push(``, `⏳ لسه New بقالها أكتر من 48 ساعة: ${staleLeads.length}`);\nif (staleLeads.length > 0) lines.push(staleLeads.join('، '));\n\n// بيرجّع item واحد دايماً، حتى لو مفيش leads، عشان التقرير يتبعت كل يوم\nreturn [{\n  json: {\n    report_date: yesterdayStart.toFormat('yyyy-MM-dd'),\n    yesterday_total: yesterdayTotal,\n    by_category: byCategory,\n    by_source: bySource,\n    stale_count: staleLeads.length,\n    stale_lead_ids: staleLeads,\n    summary_text: lines.join('\\n'),\n  },\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        -1150
+      ],
+      "id": "5e5623e0-3a7b-41eb-88c6-b4aba7633f80",
+      "name": "Build Daily Summary"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.summary_text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        -1150
+      ],
+      "id": "1f2b7d18-fb98-4d22-b178-9b5a9057ae72",
+      "name": "Send Daily Summary",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        -1150
+      ],
+      "id": "c467d5d1-6456-479d-a392-82f95294da41",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🚨 حصل خطأ في workflow\n\n📛 الاسم: {{ $json.workflow.name }}\n🧩 الـ node اللي وقع: {{ $json.execution.lastNodeExecuted || 'غير معروف' }}\n❌ الخطأ: {{ $json.execution.error.message }}\n🕒 الوقت: {{ $now.toFormat('yyyy-MM-dd HH:mm') }}\n\n🔗 {{ $json.execution.url || 'مفيش رابط (الخطأ حصل في الـ Trigger)' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1220,
+        -1150
+      ],
+      "id": "95728c7e-55ef-4820-8662-538469763300",
+      "name": "Send Error Alert",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        -650
+      ],
+      "id": "6b60157e-74c0-479a-b348-c9b98ef3b9e1",
+      "name": "Follow-up Check"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "New"
+            },
+            {
+              "lookupColumn": "Follow-up Sent",
+              "lookupValue": "No"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        -650
+      ],
+      "id": "ed4fcc76-9366-4a3a-b6cb-db2a7bba99b4",
+      "name": "Get Pending Leads",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// بيختار الـ leads اللي محتاجة متابعة:\n// Hot أو Warm + عدّى عليها 48 ساعة (الـ Status = New و Follow-up Sent = No اتفلتروا في الـ node اللي قبله)\n// بيرجّع item لكل lead، ولو مفيش بيرجّع [] فالـ workflow بيقف من غير ما يبعت حاجة\nconst TZ = 'Africa/Cairo';\nconst now = DateTime.now().setZone(TZ);\nconst staleCutoff = now.minus({ hours: 48 });\n\nfunction parseCreatedAt(raw) {\n  if (!raw) return null;\n  const text = String(raw)\n    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632))\n    .replace(/\\s+/g, ' ')\n    .trim();\n\n  for (const fmt of ['yyyy-MM-dd HH:mm:ss', 'yyyy-MM-dd HH:mm']) {\n    const dt = DateTime.fromFormat(text, fmt, { zone: TZ });\n    if (dt.isValid) return dt;\n  }\n\n  const m = text.match(/^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*(ص|م)\\s+(\\d{4})\\/(\\d{1,2})\\/(\\d{1,2})$/);\n  if (m) {\n    let hour = Number(m[1]);\n    if (m[4] === 'ص' && hour === 12) hour = 0;\n    if (m[4] === 'م' && hour !== 12) hour += 12;\n    const dt = DateTime.fromObject(\n      { year: +m[5], month: +m[6], day: +m[7], hour, minute: +m[2], second: +(m[3] || 0) },\n      { zone: TZ }\n    );\n    if (dt.isValid) return dt;\n  }\n  return null;\n}\n\nconst due = [];\nfor (const item of $input.all()) {\n  const row = item.json || {};\n  if (!String(row['Lead ID'] || '').trim()) continue;\n\n  const category = String(row['Category'] || '').trim();\n  if (category !== 'Hot' && category !== 'Warm') continue;\n\n  const created = parseCreatedAt(row['Created At']);\n  if (!created || created >= staleCutoff) continue;\n\n  due.push({\n    json: {\n      ...row,\n      hours_waiting: Math.floor(now.diff(created, 'hours').hours),\n    },\n  });\n}\n\nreturn due;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        -650
+      ],
+      "id": "9a6c1267-aded-4b82-b686-6ad348112bed",
+      "name": "Find Due Follow-ups"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Find Due Follow-ups').item.json.Email }}",
+        "subject": "={{ $('Find Due Follow-ups').item.json.Name }}، لسه مستنيينك في كورس {{ $('Find Due Follow-ups').item.json.Course }} 👋",
+        "emailType": "text",
+        "message": "=أهلاً {{ $('Find Due Follow-ups').item.json.Name }}،\n\nمن يومين سجلت اهتمامك بكورس {{ $('Find Due Follow-ups').item.json.Course }}، وحبينا نطمن إنك لقيت كل اللي محتاجه.\n\nتفاصيل الكورس:\n{{ $json.detail || 'فريقنا يقدر يبعتلك كل التفاصيل.' }}\n{{ $json.next_group ? '\\n📅 أقرب جروب بيبدأ ' + $json.next_group + '\\n' : '' }}\nلو عندك أي سؤال عن المحتوى أو المواعيد أو طرق الدفع، رد على الإيميل ده، وحد من الفريق هيتواصل معاك.\n\nمع تحياتنا،\nفريق الأكاديمية",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -650
+      ],
+      "id": "cb66f27b-bc32-42f5-b3da-23eeb5f87d1e",
+      "name": "Send Follow-up Email",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_ME",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Lead ID": "={{ $('Find Due Follow-ups').item.json['Lead ID'] }}",
+            "Follow-up Sent": "Yes",
+            "Notes": "={{ ($('Find Due Follow-ups').item.json.Notes ? $('Find Due Follow-ups').item.json.Notes + ' | ' : '') + 'اتبعت إيميل متابعة ' + $now.toFormat('yyyy-MM-dd HH:mm') }}"
+          },
+          "matchingColumns": [
+            "Lead ID"
+          ],
+          "schema": [
+            {
+              "id": "Lead ID",
+              "displayName": "Lead ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Created At",
+              "displayName": "Created At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Course",
+              "displayName": "Course",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Start Date",
+              "displayName": "Start Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "AI Reason",
+              "displayName": "AI Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Assigned To",
+              "displayName": "Assigned To",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Follow-up Sent",
+              "displayName": "Follow-up Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        -650
+      ],
+      "id": "83e7fbb2-9579-40fd-b04d-6311ae6e1bbb",
+      "name": "Mark Follow-up Sent",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=⏰ الـ lead ده محدش كلمه من يومين\n\n🆔 {{ $('Find Due Follow-ups').item.json['Lead ID'] }}\nالاسم: {{ $('Find Due Follow-ups').item.json.Name }}\nالتليفون: {{ $('Find Due Follow-ups').item.json.Phone }}\nالكورس: {{ $('Find Due Follow-ups').item.json.Course }}\nالتصنيف: {{ $('Find Due Follow-ups').item.json.Category }} ({{ $('Find Due Follow-ups').item.json.Score || '-' }}/100)\n👤 المسؤول: {{ $('Find Due Follow-ups').item.json['Assigned To'] || 'مش متعين' }}\n⌛ مستني بقاله: {{ $('Find Due Follow-ups').item.json.hours_waiting }} ساعة\n\n✅ اتبعتله إيميل متابعة أوتوماتيك، كلّموه النهارده.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        -650
+      ],
+      "id": "ef763c58-53f1-41d1-b6fb-0684d693e5db",
+      "name": "Notify Sales Team (Follow-up)",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ME",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Lead Management"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2029954750,
+          "mode": "list",
+          "cachedResultName": "Course Detail"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "course",
+              "lookupValue": "={{ $json.Course }}"
+            }
+          ]
+        },
+        "options": {
+          "returnAllMatches": "returnFirstMatch"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        -650
+      ],
+      "id": "857d4e85-741a-4b10-9417-86b66a247f9f",
+      "name": "Get Course Details (Follow-up)",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# 📘 Lead Management System\nنظام لأكاديمية تدريب أونلاين بيستقبل العملاء المحتملين، ويقيّمهم بالـ AI، ويوزعهم على فريق المبيعات، ويتابعهم أوتوماتيك.\n\n## الأجزاء\n**1. الاستقبال والتحقق**: فورم ← تنضيف ← رفض البيانات الغلط\n**2. التقييم بالـ AI**: Gemini بيدي Score وتصنيف Hot / Warm / Cold\n**3. التخزين ومنع التكرار**: عميل جديد ← صف جديد، عميل راجع ← تحديث صفه\n**4. التوجيه**: Hot ← سيلز + تليجرام، Warm ← إيميل بتفاصيل الكورس، Cold ← إيميل ترحيب\n**5. المتابعة (كل ساعة)**: أي Hot أو Warm محدش كلمه من 48 ساعة\n**6. التقرير اليومي (9 الصبح)**: ملخص امبارح على تليجرام\n**7. الأخطاء**: أي خطأ بيوصل تنبيه فوري على تليجرام\n\n## الشيت (Google Sheets)\n- **Leads**: كل العملاء\n- **Invalid Leads**: البيانات المرفوضة وسبب الرفض\n- **Course Detail**: تفاصيل الكورسات للإيميلات (`course` / `detail` / `next_group`)\n\n## ⚙️ قبل التشغيل\n- Settings ← Timezone = **Africa/Cairo**\n- Google OAuth app لازم يكون **In production**، وإلا الربط بيقع كل 7 أيام\n- أسماء الكورسات في الفورم لازم تطابق عمود `course` في Course Detail\n- فريق السيلز بيتعدل من node **Assign Sales Rep**\n- الأسعار ومعايير التقييم بتتعدل من البرومبت في **AI Lead Scoring**",
+        "height": 2010,
+        "width": 580,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -1370
+      ],
+      "id": "88d46466-bbb3-4211-bfa7-e293183866f6",
+      "name": "Overview"
+    },
+    {
+      "parameters": {
+        "content": "## 📊 التقرير اليومي\nكل يوم **9 الصبح بتوقيت القاهرة** بيقرا كل الـ leads ويبعت على تليجرام:\nعدد leads امبارح (Hot / Warm / Cold) • حسب المصدر • عدد اللي لسه New بقالهم أكتر من 48 ساعة.\nبيتبعت حتى لو مفيش leads، عشان الفريق يعرف إن النظام شغال.",
+        "height": 370,
+        "width": 880,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -1370
+      ],
+      "id": "ce2b790b-e3f9-4981-bc28-063a9e9d2dba",
+      "name": "Daily Report"
+    },
+    {
+      "parameters": {
+        "content": "## 🚨 تنبيهات الأخطاء\nلو أي node وقع والـ workflow شغال (Production)، بيوصل تليجرام فيه: اسم الـ node، والخطأ، ورابط التنفيذ.\n⚠️ مابيشتغلش في التجارب اليدوية.",
+        "height": 370,
+        "width": 500,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        -1370
+      ],
+      "id": "a826b6c6-fcce-456a-9f70-664cdba0fbb8",
+      "name": "Errors"
+    },
+    {
+      "parameters": {
+        "content": "## ⏰ المتابعة بعد 48 ساعة (كل ساعة)\n**Get Pending Leads**: الصفوف اللي Status = New و Follow-up Sent = No\n**Find Due Follow-ups**: بيختار Hot / Warm اللي عدّى عليهم 48 ساعة. لو مفيش، بيرجّع `[]` والـ workflow بيقف من غير رسايل\nبعدها: إيميل متابعة للعميل ← `Follow-up Sent = Yes` + ملاحظة في Notes ← تنبيه للسيلز على تليجرام\nالإيميل بيتبعت **قبل** ما يتعلّم Yes، فلو وقع الـ lead بيتجرب تاني الساعة الجاية.",
+        "height": 440,
+        "width": 1540,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -920
+      ],
+      "id": "55b2b8c9-48ad-4559-ae9f-48ff432c03b5",
+      "name": "Follow-up"
+    },
+    {
+      "parameters": {
+        "content": "## 1️⃣ الاستقبال والتحقق\n**الفورم**: الـ Source بييجي من الرابط (`?source=facebook`)\n**Clean & Validate**:\n• يوحّد التليفون لـ `+201XXXXXXXXX`\n• يصغّر الإيميل\n• يتأكد إن الاسم والإيميل والتليفون صح\nالبيانات الغلط ← تاب **Invalid Leads** ومعاها سبب الرفض",
+        "height": 920,
+        "width": 660,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -280
+      ],
+      "id": "65b59699-78e6-4e58-a3c2-92e14922838e",
+      "name": "Intake"
+    },
+    {
+      "parameters": {
+        "content": "## 2️⃣ التقييم بالـ AI\n**AI Lead Scoring**: بيقارن الكورس والميزانية والميعاد بالأسعار، ويرجّع `score` و `category` و `reason`.\n**Retry 3 مرات** + **On Error: Continue (error output)**\n**AI Result**: نقطة تجميع للمخرجين. لو الـ AI وقع ← `Warm` + «يحتاج مراجعة يدوية»، والـ lead مابيضيعش.",
+        "height": 920,
+        "width": 560,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        -280
+      ],
+      "id": "5e929a74-c96b-4ca0-8fcc-187d3e76d7b6",
+      "name": "AI"
+    },
+    {
+      "parameters": {
+        "content": "## 3️⃣ التخزين ومنع التكرار\n**Find Existing Lead**: بيدوّر بالإيميل **أو** التليفون\n**جديد** ← ID جديد (L-0001...) + `Status = New` + `Follow-up Sent = No`\n**راجع** ← Score + 10، وتحديث الكورس والرسالة، و Notes: «تواصل مرة تانية (كان مهتم بـ...)»، ونفس السيلز",
+        "height": 920,
+        "width": 1100,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        -280
+      ],
+      "id": "10b8482e-cf00-4372-8864-1aa7b88ab6d3",
+      "name": "Storage"
+    },
+    {
+      "parameters": {
+        "content": "## 4️⃣ التوجيه حسب التصنيف\n**Prepare Routing Data**: الجديد والراجع بيتقابلوا هنا (`is_returning`)\n🔥 **Hot** ← سيلز بالدور (أو نفس السيلز للراجع) ← تليجرام فيه كل البيانات\n🌤 **Warm** ← إيميل بتفاصيل الكورس من تاب Course Detail\n❄️ **Cold** ← إيميل ترحيب عام",
+        "height": 920,
+        "width": 1140,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2480,
+        -280
+      ],
+      "id": "d9ec67ab-f701-4736-ab75-dab29474633f",
+      "name": "Routing"
+    }
+  ],
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Clean & Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean & Validate": {
+      "main": [
+        [
+          {
+            "node": "Is Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid?": {
+      "main": [
+        [
+          {
+            "node": "AI Lead Scoring",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Invalid Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Lead Scoring": {
+      "main": [
+        [
+          {
+            "node": "AI Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Lead Scoring",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Lead Scoring",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Result": {
+      "main": [
+        [
+          {
+            "node": "Find Existing Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing Lead": {
+      "main": [
+        [
+          {
+            "node": "Is New Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is New Lead?": {
+      "main": [
+        [
+          {
+            "node": "Get All Lead IDs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Boost Returning Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Lead IDs": {
+      "main": [
+        [
+          {
+            "node": "Generate Lead ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Lead ID": {
+      "main": [
+        [
+          {
+            "node": "Insert New Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert New Lead": {
+      "main": [
+        [
+          {
+            "node": "Prepare Routing Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Boost Returning Score": {
+      "main": [
+        [
+          {
+            "node": "Update Returning Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Returning Lead": {
+      "main": [
+        [
+          {
+            "node": "Prepare Routing Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Routing Data": {
+      "main": [
+        [
+          {
+            "node": "Route by Category",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Category": {
+      "main": [
+        [
+          {
+            "node": "Assign Sales Rep",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Course Details",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Cold Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assign Sales Rep": {
+      "main": [
+        [
+          {
+            "node": "Save Assigned Rep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Assigned Rep": {
+      "main": [
+        [
+          {
+            "node": "Notify Sales Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Course Details": {
+      "main": [
+        [
+          {
+            "node": "Send Warm Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 9AM": {
+      "main": [
+        [
+          {
+            "node": "Get All Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Leads": {
+      "main": [
+        [
+          {
+            "node": "Build Daily Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Daily Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Daily Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Follow-up Check": {
+      "main": [
+        [
+          {
+            "node": "Get Pending Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pending Leads": {
+      "main": [
+        [
+          {
+            "node": "Find Due Follow-ups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Due Follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Get Course Details (Follow-up)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-up Email": {
+      "main": [
+        [
+          {
+            "node": "Mark Follow-up Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Follow-up Sent": {
+      "main": [
+        [
+          {
+            "node": "Notify Sales Team (Follow-up)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Course Details (Follow-up)": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-up Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timezone": "Africa/Cairo"
+  },
+  "nodeGroups": [],
+  "tags": [],
+  "pinData": {}
+}
